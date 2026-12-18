@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     graphhopper_base_url: str = "https://graphhopper.com/api/1"
 
     overpass_base_url: str = "https://overpass-api.de/api/interpreter"
+    overpass_fallback_urls: str = (
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter,"
+        "https://overpass.private.coffee/api/interpreter"
+    )
     elevation_api_url: str = "https://api.open-meteo.com/v1/elevation"
     copernicus_dem_geotiff_path: Optional[str] = None
 
@@ -49,6 +53,14 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def overpass_endpoints(self) -> list[str]:
+        urls = [self.overpass_base_url] + [
+            u.strip() for u in self.overpass_fallback_urls.split(",") if u.strip()
+        ]
+        seen: set[str] = set()
+        return [u for u in urls if not (u in seen or seen.add(u))]
 
 
 @lru_cache

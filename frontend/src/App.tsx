@@ -136,7 +136,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm font-bold tracking-tight text-white">GeoTwin 3D</h1>
-              <p className="text-[11px] text-slate-400">Phase 1 Foundation</p>
+              <p className="text-[11px] text-slate-400">Phase 2 Acquisition</p>
             </div>
           </div>
 

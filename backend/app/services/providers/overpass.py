@@ -129,56 +129,63 @@ class OverpassOSMProvider(OSMProvider):
             "User-Agent": self._settings.nominatim_user_agent,
             "Accept": "application/json",
         }
+        endpoints = (
+            [self._settings.overpass_base_url]
+            if self._http_client is not None
+            else self._settings.overpass_endpoints
+        )
         last_exc: Optional[Exception] = None
 
-        for attempt in range(self._settings.provider_max_retries + 1):
-            self._cache.enforce_rate_limit("overpass", min_interval_seconds=1.1)
-            try:
-                if self._http_client is not None:
-                    resp = self._http_client.post(
-                        self._settings.overpass_base_url,
-                        data={"data": query},
-                        headers=headers,
-                        timeout=self._settings.provider_timeout_seconds,
-                    )
-                else:
-                    with httpx.Client(timeout=self._settings.provider_timeout_seconds) as client:
-                        resp = client.post(self._settings.overpass_base_url, data={"data": query}, headers=headers)
-
-                if resp.status_code in (429, 502, 503, 504):
-                    raise OverpassError(f"Overpass temporary HTTP {resp.status_code}")
-                resp.raise_for_status()
-
+        for endpoint in endpoints:
+            for attempt in range(self._settings.provider_max_retries + 1):
+                self._cache.enforce_rate_limit("overpass", min_interval_seconds=1.1)
                 try:
-                    data = resp.json()
-                except ValueError as exc:
-                    raise OverpassError(f"Overpass returned non-JSON response (HTTP {resp.status_code}).") from exc
-                if not isinstance(data, dict) or "elements" not in data or not isinstance(data["elements"], list):
-                    raise OverpassError("Invalid Overpass response: missing 'elements' list.")
+                    if self._http_client is not None:
+                        resp = self._http_client.post(
+                            endpoint,
+                            data={"data": query},
+                            headers=headers,
+                            timeout=self._settings.provider_timeout_seconds,
+                        )
+                    else:
+                        with httpx.Client(timeout=self._settings.provider_timeout_seconds) as client:
+                            resp = client.post(endpoint, data={"data": query}, headers=headers)
 
-                if len(data["elements"]) > self._settings.max_overpass_elements:
-                    raise OverpassError(
-                        f"Overpass response exceeded element limit ({len(data['elements'])} > "
-                        f"{self._settings.max_overpass_elements}). Reduce the AOI boundary."
+                    if resp.status_code in (429, 502, 503, 504):
+                        raise OverpassError(f"Overpass temporary HTTP {resp.status_code} ({endpoint})")
+                    resp.raise_for_status()
+
+                    try:
+                        data = resp.json()
+                    except ValueError as exc:
+                        raise OverpassError(f"Overpass returned non-JSON response (HTTP {resp.status_code}).") from exc
+                    if not isinstance(data, dict) or "elements" not in data or not isinstance(data["elements"], list):
+                        raise OverpassError("Invalid Overpass response: missing 'elements' list.")
+
+                    if len(data["elements"]) > self._settings.max_overpass_elements:
+                        raise OverpassError(
+                            f"Overpass response exceeded element limit ({len(data['elements'])} > "
+                            f"{self._settings.max_overpass_elements}). Reduce the AOI boundary."
+                        )
+
+                    unique_elements = deduplicate_osm_elements(data["elements"])
+                    retrieved_at = datetime.now(timezone.utc).isoformat()
+                    self._cache.set_json(
+                        cache_key,
+                        {"elements": unique_elements, "retrieved_at": retrieved_at},
                     )
-
-                unique_elements = deduplicate_osm_elements(data["elements"])
-                retrieved_at = datetime.now(timezone.utc).isoformat()
-                self._cache.set_json(
-                    cache_key,
-                    {"elements": unique_elements, "retrieved_at": retrieved_at},
-                )
-                return OSMRawResult(
-                    bbox=rounded_bbox,
-                    elements=unique_elements,
-                    cached=False,
-                    retrieved_at=retrieved_at,
-                )
-            except (httpx.TimeoutException, httpx.HTTPError, OverpassError, ValueError) as exc:
-                last_exc = exc
-                if attempt < self._settings.provider_max_retries:
-                    time.sleep(0.75 * (2**attempt))
-                    continue
-                raise OverpassError(f"Overpass API acquisition failed: {exc}") from exc
+                    return OSMRawResult(
+                        bbox=rounded_bbox,
+                        elements=unique_elements,
+                        cached=False,
+                        retrieved_at=retrieved_at,
+                    )
+                except (httpx.TimeoutException, httpx.HTTPError, OverpassError, ValueError) as exc:
+                    last_exc = exc
+                    if len(endpoints) > 1 and any(code in str(exc) for code in ("502", "503", "504", "non-JSON")):
+                        break
+                    if attempt < self._settings.provider_max_retries:
+                        time.sleep(0.75 * (2**attempt))
+                        continue
 
         raise OverpassError(f"Overpass API acquisition failed: {last_exc}")
