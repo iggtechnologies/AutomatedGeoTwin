@@ -29,10 +29,7 @@ class Settings(BaseSettings):
     graphhopper_base_url: str = "https://graphhopper.com/api/1"
 
     overpass_base_url: str = "https://overpass-api.de/api/interpreter"
-    overpass_fallback_urls: str = (
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter,"
-        "https://overpass.private.coffee/api/interpreter"
-    )
+    overpass_fallback_urls: str = "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
     elevation_api_url: str = "https://api.open-meteo.com/v1/elevation"
     copernicus_dem_geotiff_path: Optional[str] = None
 

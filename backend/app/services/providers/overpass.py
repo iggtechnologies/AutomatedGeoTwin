@@ -71,12 +71,12 @@ def build_overpass_query(bbox: list[float], timeout_seconds: int = 25) -> str:
         f"[out:json][timeout:{timeout_seconds}];\n"
         f"(\n"
         f'  way["building"]({bbox_str});\n'
-        f'  relation["building"]({bbox_str});\n'
         f'  way["highway"]({bbox_str});\n'
         f'  way["natural"="water"]({bbox_str});\n'
         f'  way["waterway"]({bbox_str});\n'
         f'  way["leisure"="park"]({bbox_str});\n'
-        f'  way["landuse"~"^(grass|forest|recreation_ground|meadow|park)$"]({bbox_str});\n'
+        f'  way["landuse"="park"]({bbox_str});\n'
+        f'  way["landuse"="grass"]({bbox_str});\n'
         f");\n"
         f"out geom;\n"
     )
@@ -182,7 +182,10 @@ class OverpassOSMProvider(OSMProvider):
                     )
                 except (httpx.TimeoutException, httpx.HTTPError, OverpassError, ValueError) as exc:
                     last_exc = exc
-                    if len(endpoints) > 1 and any(code in str(exc) for code in ("502", "503", "504", "non-JSON")):
+                    if len(endpoints) > 1 and (
+                        isinstance(exc, httpx.TimeoutException)
+                        or any(code in str(exc) for code in ("502", "503", "504", "non-JSON"))
+                    ):
                         break
                     if attempt < self._settings.provider_max_retries:
                         time.sleep(0.75 * (2**attempt))
