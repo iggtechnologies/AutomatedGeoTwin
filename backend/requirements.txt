@@ -7,5 +7,9 @@ psycopg[binary]==3.2.3
 geoalchemy2==0.17.0
 redis==5.2.1
 python-multipart==0.0.20
+shapely==2.0.6
+pyproj==3.7.0
+geopandas==1.0.1
+rasterio==1.4.3
 pytest==8.3.4
 httpx==0.28.1

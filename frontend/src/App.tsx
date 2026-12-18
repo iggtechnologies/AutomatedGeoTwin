@@ -6,19 +6,26 @@ import {
   FolderKanban,
   Globe,
   Layers,
+  Map as MapIcon,
   PlusCircle,
   Server,
 } from "lucide-react";
 import { apiClient } from "./api/client";
 import { JobStatusPanel } from "./components/JobStatusPanel";
+import { Map2DPreview } from "./components/Map2DPreview";
 import { ProjectsList } from "./components/ProjectsList";
 import { QualityReportPanel } from "./components/QualityReportPanel";
 import { Viewer3DShell } from "./components/Viewer3DShell";
 import { WithResourcesForm } from "./components/WithResourcesForm";
 import { WithoutResourcesForm } from "./components/WithoutResourcesForm";
-import type { HealthResponse, JobCreateRequest, JobResponse } from "./types/api";
+import type {
+  HealthResponse,
+  JobCreateRequest,
+  JobResponse,
+  UnifiedGeographicDataset,
+} from "./types/api";
 
-type Tab = "create" | "projects" | "status" | "quality" | "viewer";
+type Tab = "create" | "projects" | "status" | "map2d" | "quality" | "viewer";
 type CreateMode = "with_resources" | "without_resources";
 
 export default function App() {
@@ -30,6 +37,8 @@ export default function App() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [dataset, setDataset] = useState<UnifiedGeographicDataset | null>(null);
+  const [datasetError, setDatasetError] = useState<string | null>(null);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? jobs[0] ?? null;
 
@@ -70,6 +79,19 @@ export default function App() {
     return () => clearInterval(timer);
   }, [selectedJob]);
 
+  // Fetch real unified geographic dataset when selected job completes
+  useEffect(() => {
+    setDataset(null);
+    setDatasetError(null);
+    if (!selectedJob || selectedJob.status !== "completed" || selectedJob.mode !== "without_resources") {
+      return;
+    }
+    apiClient
+      .getJobDataset(selectedJob.id)
+      .then((ds) => setDataset(ds))
+      .catch((err) => setDatasetError(err instanceof Error ? err.message : "Could not load dataset"));
+  }, [selectedJob?.id, selectedJob?.status, selectedJob?.mode]);
+
   const handleCreateJob = async (payload: JobCreateRequest) => {
     setSubmitting(true);
     setSubmitError(null);
@@ -85,10 +107,20 @@ export default function App() {
     }
   };
 
+  const handleRetryJob = async (jobId: string) => {
+    try {
+      const retried = await apiClient.retryJob(jobId);
+      setJobs((prev) => prev.map((j) => (j.id === retried.id ? retried : j)));
+    } catch {
+      // ignore
+    }
+  };
+
   const navItems: { id: Tab; label: string; icon: typeof PlusCircle }[] = [
     { id: "create", label: "Create Digital Twin", icon: PlusCircle },
     { id: "projects", label: "Previous Projects", icon: FolderKanban },
     { id: "status", label: "Status & Logs", icon: Activity },
+    { id: "map2d", label: "2D Map Preview", icon: MapIcon },
     { id: "quality", label: "Quality Reports", icon: FileText },
     { id: "viewer", label: "3D Viewer Shell", icon: Box },
   ];
@@ -219,7 +251,48 @@ export default function App() {
         {activeTab === "status" && (
           <div className="space-y-4">
             <h2 className="text-xl font-bold text-white">Generation Status & Processing Logs</h2>
-            <JobStatusPanel job={selectedJob} />
+            <JobStatusPanel job={selectedJob} onRetry={handleRetryJob} />
+          </div>
+        )}
+
+        {activeTab === "map2d" && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-white">2D Map Preview (Acquired OSM & Terrain)</h2>
+            {dataset ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-4 text-xs">
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <span className="text-slate-400">Buildings</span>
+                    <p className="mt-1 text-lg font-semibold text-slate-100">
+                      {dataset.validation_stats.buildings_count}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <span className="text-slate-400">Roads & Paths</span>
+                    <p className="mt-1 text-lg font-semibold text-slate-100">
+                      {dataset.validation_stats.roads_count} ({dataset.validation_stats.total_road_length_m.toFixed(0)} m)
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <span className="text-slate-400">Normalized CRS</span>
+                    <p className="mt-1 text-lg font-semibold text-cyan-300">{dataset.normalized_crs}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <span className="text-slate-400">Terrain</span>
+                    <p className="mt-1 text-xs font-medium text-slate-200">
+                      {dataset.terrain?.status === "available"
+                        ? `${dataset.terrain.min_elevation_m}–${dataset.terrain.max_elevation_m} m (${dataset.terrain.resolution_m}m)`
+                        : "Unavailable"}
+                    </p>
+                  </div>
+                </div>
+                <Map2DPreview bbox={dataset.aoi_bbox} dataset={dataset} heightClass="h-[460px]" />
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-sm text-slate-400">
+                {datasetError || "Complete a Mode B (Without Resources) acquisition job to inspect the real 2D map preview."}
+              </div>
+            )}
           </div>
         )}
 

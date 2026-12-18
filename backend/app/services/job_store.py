@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from threading import Lock
-from typing import Optional
+from typing import Any, Optional
 import uuid
 
 from app.schemas.job import JobCreateRequest, JobResponse, JobStatus, ProcessingLogEntry, QualityReport
@@ -20,6 +20,8 @@ class JobStore:
         self._lock = Lock()
         self._projects: dict[str, ProjectSummary] = {}
         self._jobs: dict[str, JobResponse] = {}
+        self._job_requests: dict[str, JobCreateRequest] = {}
+        self._datasets: dict[str, Any] = {}
 
     def create_project(self, payload: ProjectCreate) -> ProjectSummary:
         now = utc_now()
@@ -91,6 +93,7 @@ class JobStore:
         with self._lock:
             self._projects[project_id] = project
             self._jobs[job_id] = job
+            self._job_requests[job_id] = payload
 
         return job
 
@@ -148,10 +151,55 @@ class JobStore:
                 )
             return updated
 
+    def set_dataset(self, job_id: str, dataset: Any) -> None:
+        with self._lock:
+            self._datasets[job_id] = dataset
+
+    def get_dataset(self, job_id: str) -> Optional[Any]:
+        with self._lock:
+            return self._datasets.get(job_id)
+
+    def get_job_request(self, job_id: str) -> Optional[JobCreateRequest]:
+        with self._lock:
+            return self._job_requests.get(job_id)
+
+    def prepare_retry(self, job_id: str) -> Optional[tuple[JobResponse, JobCreateRequest]]:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            req = self._job_requests.get(job_id)
+            if not job or not req:
+                return None
+            now = utc_now()
+            logs = list(job.logs)
+            logs.append(
+                ProcessingLogEntry(
+                    timestamp=now,
+                    stage="retry",
+                    level="info",
+                    message=f"Job re-queued for retry (attempt #{job.retry_count + 1}).",
+                )
+            )
+            updated = job.model_copy(
+                update={
+                    "status": "queued",
+                    "current_stage": "Queued for retry",
+                    "progress_percent": 0,
+                    "error_message": None,
+                    "retry_count": job.retry_count + 1,
+                    "logs": logs,
+                    "updated_at": now,
+                    "completed_at": None,
+                }
+            )
+            self._jobs[job_id] = updated
+            return updated, req
+
     def clear(self) -> None:
         with self._lock:
             self._projects.clear()
             self._jobs.clear()
+            self._job_requests.clear()
+            self._datasets.clear()
 
 
 job_store = JobStore()
