@@ -1,0 +1,118 @@
+STEPS TO CREATE THE AutomatedGeoTwin
+			MODE A:WHERE ALL DOCUMENTS ARE PROVIDED
+1. Validate the three uploads.
+2. Parse GeoJSON and extract coordinates.
+3. Extract PDF text, dimensions and map information.
+4. Use OCR and computer vision for scanned drawings.
+5. Match PDF features with GeoJSON features.
+6. Georeference the site plan if it has no usable geographic coordinates.
+7. Identify buildings, roads, open spaces and other structures.
+8. Retrieve available elevation and imagery.
+9. Generate building geometry and terrain.
+10. Apply materials, textures and appropriate architectural details.
+11. Create roads, pathways, zones and points of interest.
+12. Generate the interactive 3D scene.
+13. Generate navigation data and a quality/accuracy report.
+
+
+			MODE B:WHERE NOTHING IS PROVIDED-ADMIN ENTERS ONLY LOCATION NAME
+1. Geocode the location name into coordinates.
+2. Determine the relevant boundary or area of interest.
+3. Fetch building footprints and roads from OpenStreetMap.
+4. Fetch additional geographic data from other permitted providers.
+5. Fetch terrain/elevation data where available.
+6. Retrieve imagery or 3D building data through providers whose terms allow the intended use.
+7. Generate 3D building geometry.
+8. Estimate missing building heights where necessary, clearly marking estimates.
+9. Generate roads, pathways, labels and points of interest.
+10. Build the interactive 3D environment.
+11. Generate routing/navigation data.
+12. Produce a quality report indicating missing and estimated information.
+
+Pipeline to be followed for this project
+Input data	Processing	Output
+GeoJSON	Geometry validation and projection	Geographic features
+PDF	OCR, vector extraction, georeferencing	Site-plan features
+Images	Classification and texture processing	Visual references
+OSM	Footprint and road extraction	Building and road geometry
+DEM / point cloud	Terrain and surface reconstruction	3D terrain
+All aligned data	Geometry generation and texturing	3D scene
+
+
+TECH STACK
+Layer		Technology
+Admin dashboard	React + TypeScript
+3D viewer	Three.js + React Three Fiber
+Geospatial 
+processing	Python + GeoPandas + Shapely
+PDF processing	PyMuPDF + OCR
+Image processing	OpenCV
+3D generation	Blender Python + procedural geometry
+		Geographic data	OSM / Overpass + other permitted sources
+Terrain	DEM processing
+Backend	FastAPI or Node.js
+Background jobs	Redis + Celery or equivalent
+Database	PostgreSQL + PostGIS
+Asset storage	I need here some cloud based storage service like S3 of AWS
+Deployment	Docker + Coolify
+
+
+INSTEAD OF COLLECTING RAW POINTS IN A PARTICULAR LOCATION WE USE DEM PROCESSING TPO CREATE 3D MODELS AND BUILDINGS
+WEBCRAWLER IS PROVIDED BY GOOGLE AND MICROSOFT BUT GOOGLE HAS RESTRICTIONS ON SCRAPPING,EXTRACTING TO BUILD MODELS
+MICROSOFT HAS VARIED HEIGHT AND GEOGRAPHIC COVERAGE 
+
+WE need to make use of the background jobs because  A whole locality may take minutes or longer to process. The admin must not have to keep a browser request open while the entire 3D world is generated.
+
+A point cloud will help to reconstruct:
+- Building shapes
+- Roof geometry
+- Terrain
+- Trees and surrounding structures
+- Architectural surfaces
+
+
+A PROTOTYPE FLOW OF MODEL
+
+                 ADMIN DASHBOARD
+                        |
+              Select Generation Mode
+                  /          \
+                 /            \
+        WITH RESOURCES     NO RESOURCES
+              |                 |
+        GeoJSON + PDF       Location Name
+        + Images                 |
+              |              Geocoding
+              |                 |
+        File Processing     Area Boundary
+        PDF + OCR + CV       Confirmation
+              |                 |
+              |             Data Providers
+              |             OSM / DEM /
+              |             Licensed Imagery
+              |                 |
+              +--------+--------+
+                       |
+              UNIFIED GEO DATA
+                       |
+             COORDINATE ALIGNMENT
+                       |
+             DATA VALIDATION
+                       |
+            GEOSPATIAL PROCESSING
+                       |
+           BUILDING / ROAD / TERRAIN
+                       |
+               3D GENERATION
+                       |
+             TEXTURE GENERATION
+                       |
+              ASSET OPTIMIZATION
+                       |
+               NAVIGATION DATA
+                       |
+              QUALITY VALIDATION
+                       |
+              DIGITAL TWIN OUTPUT
+                       |
+               INTERACTIVE VIEWER
