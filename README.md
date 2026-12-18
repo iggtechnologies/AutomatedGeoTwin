@@ -69,3 +69,4 @@ npm run dev
 - [Generation Pipeline](docs/GENERATION_PIPELINE.md)
 - [Accuracy & Validation Framework](docs/ACCURACY_AND_VALIDATION.md)
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+"# AutomatedGeoTwin" 
