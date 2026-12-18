@@ -1,0 +1,96 @@
+import { Activity, AlertCircle, CheckCircle2, Clock, Loader2 } from "lucide-react";
+import type { JobResponse } from "../types/api";
+
+interface Props {
+  job: JobResponse | null;
+}
+
+const STATUS_BADGES: Record<JobResponse["status"], string> = {
+  queued: "bg-slate-800 text-slate-300 border-slate-700",
+  running: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
+  completed: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  failed: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+};
+
+export function JobStatusPanel({ job }: Props) {
+  if (!job) {
+    return (
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-sm text-slate-400">
+        No generation job selected. Submit a job from Mode A or Mode B to monitor real-time status and processing logs.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-100">{job.project_name}</h3>
+            <p className="text-xs text-slate-400">
+              Job ID: <code>{job.id}</code> • Mode: {job.mode.replace("_", " ")}
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${STATUS_BADGES[job.status]}`}
+          >
+            {job.status === "queued" && <Clock className="h-3.5 w-3.5" />}
+            {job.status === "running" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {job.status === "completed" && <CheckCircle2 className="h-3.5 w-3.5" />}
+            {job.status === "failed" && <AlertCircle className="h-3.5 w-3.5" />}
+            {job.status.toUpperCase()}
+          </span>
+        </div>
+
+        <div className="mt-4">
+          <div className="flex items-center justify-between text-xs text-slate-300 mb-1.5">
+            <span>{job.current_stage}</span>
+            <span>{job.progress_percent}%</span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full transition-all duration-300 ${
+                job.status === "failed" ? "bg-rose-500" : "bg-cyan-500"
+              }`}
+              style={{ width: `${job.progress_percent}%` }}
+            />
+          </div>
+        </div>
+
+        {job.error_message && (
+          <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            {job.error_message}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-200 mb-3">
+          <Activity className="h-4 w-4 text-cyan-400" />
+          <span>Processing Logs</span>
+        </div>
+        <div className="max-h-60 space-y-2 overflow-y-auto font-mono text-xs">
+          {job.logs.map((entry, idx) => (
+            <div key={idx} className="rounded border border-slate-800/80 bg-slate-950/70 px-3 py-2">
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>[{entry.stage}]</span>
+                <span>{new Date(entry.timestamp).toLocaleTimeString()}</span>
+              </div>
+              <p
+                className={
+                  entry.level === "error"
+                    ? "text-rose-400 mt-0.5"
+                    : entry.level === "warning"
+                    ? "text-amber-300 mt-0.5"
+                    : "text-slate-200 mt-0.5"
+                }
+              >
+                {entry.message}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

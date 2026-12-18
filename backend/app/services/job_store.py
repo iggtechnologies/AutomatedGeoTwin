@@ -1,0 +1,157 @@
+"""In-memory thread-safe store for Phase 1 projects and generation jobs."""
+
+from datetime import datetime, timezone
+from threading import Lock
+from typing import Optional
+import uuid
+
+from app.schemas.job import JobCreateRequest, JobResponse, JobStatus, ProcessingLogEntry, QualityReport
+from app.schemas.project import ProjectCreate, ProjectSummary
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class JobStore:
+    """Thread-safe repository for projects and generation jobs."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._projects: dict[str, ProjectSummary] = {}
+        self._jobs: dict[str, JobResponse] = {}
+
+    def create_project(self, payload: ProjectCreate) -> ProjectSummary:
+        now = utc_now()
+        project_id = str(uuid.uuid4())
+        project = ProjectSummary(
+            id=project_id,
+            name=payload.name,
+            description=payload.description,
+            mode=payload.mode,
+            location_label=payload.location_label,
+            created_at=now,
+            updated_at=now,
+        )
+        with self._lock:
+            self._projects[project_id] = project
+        return project
+
+    def list_projects(self) -> list[ProjectSummary]:
+        with self._lock:
+            return sorted(self._projects.values(), key=lambda p: p.created_at, reverse=True)
+
+    def get_project(self, project_id: str) -> Optional[ProjectSummary]:
+        with self._lock:
+            return self._projects.get(project_id)
+
+    def create_job(self, payload: JobCreateRequest) -> JobResponse:
+        now = utc_now()
+        project_id = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+
+        location_label = None
+        if payload.without_resources:
+            location_label = payload.without_resources.display_name or payload.without_resources.query
+
+        project = ProjectSummary(
+            id=project_id,
+            name=payload.project_name,
+            description=f"Created via {payload.mode.replace('_', ' ')} mode",
+            mode=payload.mode,
+            location_label=location_label,
+            latest_job_id=job_id,
+            latest_job_status="queued",
+            created_at=now,
+            updated_at=now,
+        )
+
+        initial_log = ProcessingLogEntry(
+            timestamp=now,
+            stage="queue",
+            level="info",
+            message=f"Job queued for project '{payload.project_name}' (mode={payload.mode}).",
+        )
+
+        job = JobResponse(
+            id=job_id,
+            project_id=project_id,
+            project_name=payload.project_name,
+            mode=payload.mode,
+            status="queued",
+            current_stage="Queued for background worker",
+            progress_percent=0,
+            pipeline_implemented=False,
+            model_url=None,
+            logs=[initial_log],
+            created_at=now,
+            updated_at=now,
+        )
+
+        with self._lock:
+            self._projects[project_id] = project
+            self._jobs[job_id] = job
+
+        return job
+
+    def list_jobs(self) -> list[JobResponse]:
+        with self._lock:
+            return sorted(self._jobs.values(), key=lambda j: j.created_at, reverse=True)
+
+    def get_job(self, job_id: str) -> Optional[JobResponse]:
+        with self._lock:
+            return self._jobs.get(job_id)
+
+    def update_job(
+        self,
+        job_id: str,
+        *,
+        status: Optional[JobStatus] = None,
+        current_stage: Optional[str] = None,
+        progress_percent: Optional[int] = None,
+        error_message: Optional[str] = None,
+        quality_report: Optional[QualityReport] = None,
+        log_entry: Optional[ProcessingLogEntry] = None,
+        completed: bool = False,
+    ) -> Optional[JobResponse]:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if not job:
+                return None
+
+            now = utc_now()
+            logs = list(job.logs)
+            if log_entry:
+                logs.append(log_entry)
+
+            updated = job.model_copy(
+                update={
+                    "status": status if status is not None else job.status,
+                    "current_stage": current_stage if current_stage is not None else job.current_stage,
+                    "progress_percent": progress_percent if progress_percent is not None else job.progress_percent,
+                    "error_message": error_message if error_message is not None else job.error_message,
+                    "quality_report": quality_report if quality_report is not None else job.quality_report,
+                    "logs": logs,
+                    "updated_at": now,
+                    "completed_at": now if completed else job.completed_at,
+                }
+            )
+            self._jobs[job_id] = updated
+
+            project = self._projects.get(job.project_id)
+            if project:
+                self._projects[job.project_id] = project.model_copy(
+                    update={
+                        "latest_job_status": updated.status,
+                        "updated_at": now,
+                    }
+                )
+            return updated
+
+    def clear(self) -> None:
+        with self._lock:
+            self._projects.clear()
+            self._jobs.clear()
+
+
+job_store = JobStore()
