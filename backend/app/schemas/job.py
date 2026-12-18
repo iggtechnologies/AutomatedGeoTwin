@@ -69,6 +69,7 @@ class JobResponse(BaseModel):
     pipeline_implemented: bool = False
     model_url: Optional[str] = None
     error_message: Optional[str] = None
+    retry_count: int = 0
     logs: list[ProcessingLogEntry] = Field(default_factory=list)
     quality_report: Optional[QualityReport] = None
     created_at: datetime

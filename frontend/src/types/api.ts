@@ -85,9 +85,91 @@ export interface JobResponse {
   pipeline_implemented: boolean;
   model_url?: string | null;
   error_message?: string | null;
+  retry_count?: number;
   logs: ProcessingLogEntry[];
   quality_report?: QualityReport | null;
   created_at: string;
   updated_at: string;
   completed_at?: string | null;
+}
+
+export interface GeocodingCandidate {
+  place_id: string;
+  display_name: string;
+  lat: number;
+  lon: number;
+  bbox: [number, number, number, number];
+  category?: string | null;
+  place_type?: string | null;
+  importance?: number | null;
+  source_provider: string;
+  licence: string;
+}
+
+export interface GeocodingSearchResponse {
+  query: string;
+  provider: string;
+  cached: boolean;
+  ambiguous: boolean;
+  candidates: GeocodingCandidate[];
+}
+
+export interface AOIValidationResult {
+  valid: boolean;
+  bbox: [number, number, number, number];
+  area_km2: number;
+  centroid_lon: number;
+  centroid_lat: number;
+  utm_crs: string;
+  message: string;
+}
+
+export interface TerrainMetadata {
+  source_name: string;
+  licence: string;
+  resolution_m?: number | null;
+  crs: string;
+  acquisition_date: string;
+  coverage_bbox: number[];
+  min_elevation_m?: number | null;
+  max_elevation_m?: number | null;
+  mean_elevation_m?: number | null;
+  sample_count: number;
+  status: "available" | "unavailable";
+  detail: string;
+}
+
+export interface ValidationStats {
+  raw_elements: number;
+  buildings_count: number;
+  buildings_with_known_heights: number;
+  buildings_with_estimated_heights: number;
+  buildings_missing_heights: number;
+  roads_count: number;
+  pedestrian_paths_count: number;
+  total_road_length_m: number;
+  water_count: number;
+  parks_count: number;
+  geometries_repaired: number;
+  geometries_dropped: number;
+}
+
+export interface GeoJSONFeatureCollection {
+  type: "FeatureCollection";
+  features: Array<{
+    type: "Feature";
+    geometry: Record<string, unknown>;
+    properties: Record<string, unknown>;
+  }>;
+}
+
+export interface UnifiedGeographicDataset {
+  aoi_bbox: [number, number, number, number];
+  original_crs: string;
+  normalized_crs: string;
+  buildings: GeoJSONFeatureCollection;
+  roads: GeoJSONFeatureCollection;
+  open_spaces: GeoJSONFeatureCollection;
+  terrain?: TerrainMetadata | null;
+  validation_stats: ValidationStats;
 }

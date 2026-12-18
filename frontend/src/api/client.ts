@@ -1,9 +1,12 @@
 import type {
+  AOIValidationResult,
+  GeocodingSearchResponse,
   HealthResponse,
   JobCreateRequest,
   JobResponse,
   ProjectSummary,
   ReadinessResponse,
+  UnifiedGeographicDataset,
 } from "../types/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -30,5 +33,20 @@ export const apiClient = {
     request<JobResponse>("/api/v1/jobs", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  retryJob: (jobId: string) =>
+    request<JobResponse>(`/api/v1/jobs/${jobId}/retry`, {
+      method: "POST",
+    }),
+  getJobDataset: (jobId: string) =>
+    request<UnifiedGeographicDataset>(`/api/v1/jobs/${jobId}/dataset`),
+  geocode: (query: string, limit = 5) =>
+    request<GeocodingSearchResponse>(
+      `/api/v1/geo/geocode?q=${encodeURIComponent(query)}&limit=${limit}`
+    ),
+  validateAoi: (bbox: [number, number, number, number]) =>
+    request<AOIValidationResult>("/api/v1/geo/validate-aoi", {
+      method: "POST",
+      body: JSON.stringify({ bbox }),
     }),
 };
